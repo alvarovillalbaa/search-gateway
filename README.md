@@ -1,5 +1,9 @@
 # Search Gateway
 
+<!-- project-family:start -->
+> **Project family:** [Agent Infrastructure](https://github.com/alvarovillalbaa#agent-infrastructure) · **Area:** Search
+<!-- project-family:end -->
+
 Last updated: 2026-11-12
 
 One interface for AI search. Search across 13 providers, route with Jev and OpenAI Decisions, and retrieve source URLs and page content from TypeScript, Python, React, or agent tools.
