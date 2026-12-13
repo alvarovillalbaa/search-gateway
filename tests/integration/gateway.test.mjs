@@ -1,6 +1,7 @@
 // T2: loopback HTTP with fabricated upstream adapters, temporary gateway keys, and native SDKs.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {once} from 'node:events';
 import {mkdtemp, readFile, stat, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -14,12 +15,19 @@ const cli = new URL('../../packages/search-gateway/dist/cli.js', import.meta.url
 const extract = async urls => ({sources: urls.map(url => ({url, text: 'Full test page', format: 'markdown'}))});
 export async function setup(t, keyOptions = {}, serverOptions = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'search-gateway-test-')); const path = join(dir, 'keys.json');
+  let server;
+  t.after(async () => {
+    try {
+      if (server?.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    } finally { await rm(dir, {recursive: true, force: true}); }
+  });
   const key = await createApiKey(path, keyOptions);
   const gateway = createSearchGateway({providerKeys: {exa: 'mock-exa', tavily: 'mock-tavily'}, adapters: [fakeProvider('exa', [{url: 'https://example.com/a', title: 'A', snippet: 'Snippet'}], extract), fakeProvider('tavily', [], extract)]});
-  const server = createGatewayServer({gateway, authenticate: keyStoreAuthenticator(path), ...serverOptions});
-  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  server = createGatewayServer({gateway, authenticate: keyStoreAuthenticator(path), ...serverOptions});
+  const listening = once(server, 'listening');
+  server.listen(0, '127.0.0.1');
+  await listening;
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
-  t.after(async () => { await new Promise(r => server.close(r)); await rm(dir, {recursive: true, force: true}); });
   return {dir, path, key, baseUrl, server, client: new SearchGateway({baseUrl, apiKey: key.apiKey})};
 }
 test('native TypeScript HTTP client searches, extracts, enumerates and sees immediate revocation', async t => {
