@@ -15,7 +15,7 @@ export interface GatewayOptions {
   adapters?: SearchProvider[];
 }
 function normalize(raw: RawSource, provider: ProviderId, rank: number, request: {content?: string; maxContentChars?: number}): Source | undefined {
-  const url = publicUrl(raw.url); if (!url) return;
+  const url = publicUrl(raw.url, provider === "openai"); if (!url) return;
   const max = request.maxContentChars ?? 12_000;
   const text = typeof raw.text === "string" ? raw.text : "";
   return {id: createHash("sha256").update(url).digest("hex").slice(0, 20), url, title: typeof raw.title === "string" ? raw.title.slice(0, 2000) : new URL(url).hostname, snippet: typeof raw.snippet === "string" ? raw.snippet.slice(0, 8000) : "", providers: [provider], rank,
@@ -122,8 +122,10 @@ export function createSearchGateway(config: GatewayOptions = {}) {
         const missing = sources.filter(s => !s.content).slice(0, 20);
         if (missing.length && !signal.aborted) {
           try {
-            const retrieved = await extract({urls: missing.map(s => s.url), maxContentChars: request.maxContentChars, providerKeys: request.providerKeys}, signal, all, errors, attempts);
-            for (const source of sources) { const content = retrieved.find(s => s.url === source.url)?.content; if (content) source.content = content; }
+            const urls = [...new Set(missing.map(s => publicUrl(s.url)!))];
+            const retrieved = await extract({urls, maxContentChars: request.maxContentChars, providerKeys: request.providerKeys}, signal, all, errors, attempts);
+            const contents = new Map(retrieved.map(source => [source.url, source.content]));
+            for (const source of missing) { const content = contents.get(publicUrl(source.url)!); if (content) source.content = content; }
           } catch (e) { if (e instanceof GatewayError && e.code === "no_content_provider") warnings.push("No enabled extraction provider can retrieve missing page text"); else throw e; }
         }
       }

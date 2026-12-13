@@ -6,14 +6,14 @@ export class GatewayError extends Error {
 export function record(value: unknown): Record<string, any> {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, any> : {};
 }
-export function publicUrl(value: unknown): string | undefined {
+export function publicUrl(value: unknown, preserveFragment = false): string | undefined {
   if (typeof value !== "string" || value.length > 4096) return;
   try {
     const url = new URL(value);
     const host = url.hostname.toLowerCase();
     if (!/^https?:$/.test(url.protocol) || url.username || url.password || !host.includes(".") || /[:\[\]]/.test(host) || /^[\d.]+$/.test(host) || /(^|\.)(localhost|local|internal|test|invalid)$/.test(host)) return;
     if (url.port && !["80", "443"].includes(url.port)) return;
-    url.hash = "";
+    if (!preserveFragment) url.hash = "";
     for (const key of [...url.searchParams.keys()]) if (/^utm_|^(fbclid|gclid)$/i.test(key)) url.searchParams.delete(key);
     return url.href;
   } catch { return; }

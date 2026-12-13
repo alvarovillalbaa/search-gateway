@@ -42,6 +42,20 @@ for (const id of PROVIDERS) test(`${id}: auth, endpoint, query and normalized so
   if (id === 'openai') { assert.equal(result.answers[0].text, 'A generated answer'); assert.equal(result.sources[0].snippet, ''); assert.equal(result.sources[0].content, undefined); assert.equal(request.store, false); }
   if (id === 'happenstance') { assert.equal(calls.length, 2); assert.equal(calls[1].url.pathname, '/v1/search/search-1'); assert.equal(result.sources[0].content, undefined); assert.equal(result.sources[0].snippet, 'Founder at Example'); }
 });
+test('OpenAI citations retain the distinct anchored PDF locations ahead of other discovered sources', async () => {
+  const doc = 'https://example.com/report.pdf?revision=4';
+  const gateway = createSearchGateway({providerKeys: {openai: 'mock-key'}, fetch: async () => json({output: [
+    {type: 'web_search_call', action: {sources: [{url: 'https://example.org/discovery'}]}},
+    {type: 'message', content: [{type: 'output_text', text: 'Cited findings', annotations: [
+      {type: 'url_citation', url: doc + '&utm_source=fixture#page=8'},
+      {type: 'url_citation', url: doc + '#page=11'},
+    ]}]},
+  ]})});
+  const result = await gateway.search({query: 'findings', providers: ['openai'], mode: 'single', limit: 2, content: 'none'});
+  assert.deepEqual(result.sources.map(source => source.url), [doc + '#page=8', doc + '#page=11']);
+  assert.notEqual(result.sources[0].id, result.sources[1].id);
+  assert.ok(result.sources.every(source => source.content === undefined));
+});
 for (const id of ['exa', 'tavily', 'parallel', 'firecrawl', 'jina']) test(`${id}: full URL extraction contract`, async () => {
   const calls = [];
   const adapter = builtinProviders.find(p => p.id === id);
