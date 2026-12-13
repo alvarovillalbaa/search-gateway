@@ -42,6 +42,62 @@ for (const id of PROVIDERS) test(`${id}: auth, endpoint, query and normalized so
   if (id === 'openai') { assert.equal(result.answers[0].text, 'A generated answer'); assert.equal(result.sources[0].snippet, ''); assert.equal(result.sources[0].content, undefined); assert.equal(request.store, false); }
   if (id === 'happenstance') { assert.equal(calls.length, 2); assert.equal(calls[1].url.pathname, '/v1/search/search-1'); assert.equal(result.sources[0].content, undefined); assert.equal(result.sources[0].snippet, 'Founder at Example'); }
 });
+test('OpenAI citations retain the distinct anchored PDF locations ahead of other discovered sources', async () => {
+  const doc = 'https://example.com/report.pdf?revision=4';
+  const gateway = createSearchGateway({providerKeys: {openai: 'mock-key'}, fetch: async () => json({output: [
+    {type: 'web_search_call', action: {sources: [{url: 'https://example.org/discovery'}]}},
+    {type: 'message', content: [{type: 'output_text', text: 'Cited findings', annotations: [
+      {type: 'url_citation', url: doc + '&utm_source=fixture#page=8'},
+      {type: 'url_citation', url: doc + '#page=11'},
+    ]}]},
+  ]})});
+  const result = await gateway.search({query: 'findings', providers: ['openai'], mode: 'single', limit: 2, content: 'none'});
+  assert.deepEqual(result.sources.map(source => source.url), [doc + '#page=8', doc + '#page=11']);
+  assert.notEqual(result.sources[0].id, result.sources[1].id);
+  assert.ok(result.sources.every(source => source.content === undefined));
+});
+test('a completed OpenAI response can abstain while keeping the discovered source', async () => {
+  const sourceUrl = 'https://example.org/reference';
+  const gateway = createSearchGateway({providerKeys: {openai: 'mock-key'}, fetch: async () => json({status: 'completed', output: [
+    {type: 'web_search_call', status: 'completed', action: {sources: [{url: sourceUrl}]}},
+    {type: 'message', status: 'completed', content: [{type: 'refusal', refusal: 'I cannot answer this request.'}]},
+  ]})});
+  const result = await gateway.search({query: 'findings', providers: ['openai'], mode: 'single', content: 'none'});
+  assert.deepEqual(result.answers, []);
+  assert.deepEqual(result.sources.map(source => source.url), [sourceUrl]);
+  assert.deepEqual(result.errors, []);
+});
+for (const status of ['incomplete', 'failed', 'cancelled', 'queued', 'in_progress']) {
+  test(`OpenAI ${status} output is omitted while a completed provider still returns sources`, async () => {
+    let responses = 0;
+    const gateway = createSearchGateway({
+      providerKeys: {openai: 'mock-key', tavily: 'mock-key'},
+      fetch: async url => {
+        if (new URL(url).hostname === 'api.tavily.com') return json(fixture.tavily);
+        responses++;
+        return json({status, output: [
+          {type: 'message', content: [{type: 'output_text', text: 'Partial claim', annotations: [
+            {type: 'url_citation', url: 'https://example.org/unconfirmed'},
+          ]}]},
+        ]});
+      },
+    });
+    const result = await gateway.search({query: 'findings', providers: ['openai', 'tavily'], mode: 'parallel', maxProviders: 2, content: 'none'});
+    assert.deepEqual(result.answers, []);
+    assert.deepEqual(result.sources.map(source => source.url), ['https://example.com/a']);
+    assert.deepEqual(result.errors, [{provider: 'openai', operation: 'search', code: 'response_not_completed', retryable: false}]);
+    assert.equal(responses, 1);
+  });
+}
+test('a single incomplete OpenAI response raises the aggregate error without retrying', async () => {
+  let requests = 0;
+  const gateway = createSearchGateway({providerKeys: {openai: 'mock-key'}, fetch: async () => {
+    requests++;
+    return json({status: 'incomplete', incomplete_details: {reason: 'max_output_tokens'}, output: []});
+  }});
+  await assert.rejects(gateway.search({query: 'findings', providers: ['openai'], mode: 'single'}), {code: 'all_providers_failed'});
+  assert.equal(requests, 1);
+});
 for (const id of ['exa', 'tavily', 'parallel', 'firecrawl', 'jina']) test(`${id}: full URL extraction contract`, async () => {
   const calls = [];
   const adapter = builtinProviders.find(p => p.id === id);

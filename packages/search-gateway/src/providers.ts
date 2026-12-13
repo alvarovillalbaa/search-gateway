@@ -142,15 +142,18 @@ const openai: SearchProvider = {
   async search(r, c) {
     const {model = "gpt-4.1-mini", ...extra} = options(r, "openai");
     const d = await call(c, "openai", "https://api.openai.com/v1/responses", {...extra, model, input: r.query, tools: [{type: "web_search", ...(r.includeDomains?.length ? {filters: {allowed_domains: r.includeDomains}} : {})}], tool_choice: "required", include: ["web_search_call.action.sources"], store: false});
-    const sources: RawSource[] = []; const answer: string[] = [];
+    if (d.status !== undefined && d.status !== "completed") {
+      throw new UpstreamError("openai", "response_not_completed", 502, false);
+    }
+    const sources: RawSource[] = []; const cited: RawSource[] = []; const answer: string[] = [];
     for (const output of list(d.output)) {
       if (output.type === "web_search_call" && Array.isArray(output.action?.sources)) for (const s of output.action.sources) sources.push({url: s.url, title: s.title});
       if (output.type === "message") for (const part of list(output.content ?? [])) {
         if (part.type === "output_text" && typeof part.text === "string") answer.push(part.text);
-        for (const a of list(part.annotations ?? [])) if (a.type === "url_citation") sources.push({url: a.url, title: a.title});
+        for (const a of list(part.annotations ?? [])) if (a.type === "url_citation") cited.push({url: a.url, title: a.title});
       }
     }
-    return {sources, answer: answer.join("\n") || undefined};
+    return {sources: [...cited, ...sources], answer: answer.join("\n") || undefined};
   },
 };
 const happenstance: SearchProvider = {
