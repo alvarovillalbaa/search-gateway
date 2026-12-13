@@ -142,6 +142,9 @@ const openai: SearchProvider = {
   async search(r, c) {
     const {model = "gpt-4.1-mini", ...extra} = options(r, "openai");
     const d = await call(c, "openai", "https://api.openai.com/v1/responses", {...extra, model, input: r.query, tools: [{type: "web_search", ...(r.includeDomains?.length ? {filters: {allowed_domains: r.includeDomains}} : {})}], tool_choice: "required", include: ["web_search_call.action.sources"], store: false});
+    if (d.status !== undefined && d.status !== "completed") {
+      throw new UpstreamError("openai", "response_not_completed", 502, false);
+    }
     const sources: RawSource[] = []; const cited: RawSource[] = []; const answer: string[] = [];
     for (const output of list(d.output)) {
       if (output.type === "web_search_call" && Array.isArray(output.action?.sources)) for (const s of output.action.sources) sources.push({url: s.url, title: s.title});
