@@ -264,3 +264,5 @@ calls and installed CLI/MCP behavior across preserved executions. The
 all three anonymous downloads against qualified bytes. The older source-only
 receipt and failed first consumer fixture remain preserved; Python 0.1.0 and
 all four original release assets are unchanged.
+
+[References](REFERENCES.md) · [Sources](SOURCES.md) · [Evidence limits](GAPS.md)
