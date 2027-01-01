@@ -4,6 +4,28 @@
 > **Project family:** [Agent Infrastructure](https://github.com/alvarovillalbaa#agent-infrastructure) · **Area:** Search
 <!-- project-family:end -->
 
+**How many different sources did you find?** Group results by exact URL or host and see what each count leaves out.
+
+[Interactive example](docs/launch/index.html) · [Watch 30 seconds](docs/launch/demo.mp4) · [Five workflows](docs/launch/use-cases.md) · [Implementation notes](PROVIDERS.md) · [Contribute](CONTRIBUTING.md) · [License](LICENSE)
+
+[![Search Gateway offline example showing check release coverage](docs/launch/preview.png)](docs/launch/demo.mp4)
+
+### Try the example
+
+Download [index.html](docs/launch/index.html) with **Download raw file** and open it locally. Select **Check release coverage**, then set **Group by** to **Exact URL**. Two providers can point to the same page. Save the example as JSON to inspect the inputs and result. The film shows this standalone example. No login, installation or API key is required.
+
+Three fictional provider lists, evaluated in the browser. Grouping by host is an illustration of coverage. No live search, billing or SDK calls occur.
+
+### Get started
+
+Install the TypeScript SDK release in a Node.js 22+ backend. Keep provider credentials on the server. See below for the Python wheel and gateway setup.
+
+```sh
+npm install https://github.com/alvarovillalbaa/search-gateway/releases/download/v0.1.1/alvarovillalbaa-search-gateway-0.1.1.tgz
+```
+
+## Project reference
+
 Last updated: 2026-11-12
 
 One interface for AI search. Search across 13 providers, route with Jev and OpenAI Decisions, and retrieve source URLs and page content from TypeScript, Python, React, or agent tools.
